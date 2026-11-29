@@ -33,6 +33,7 @@ function RecipePage({ recipe }: { recipe: Recipe }) {
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [askingCooked, setAskingCooked] = useState(false);
+  const [links, setLinks] = useState<StepLinks>('loading');
   const [weekError, setWeekError] = useState<string | null>(null);
   const [notCreated, setNotCreated] = useState<string[]>([]);
   const [chosen, setChosen] = useState<number | null>(() => chosenServings(recipe.id));
@@ -50,8 +51,11 @@ function RecipePage({ recipe }: { recipe: Recipe }) {
       (value) => {
         if (!active) return;
         setContent({ kind: 'ready', value });
-        // Ask ahead what each step uses, so the cooking mode has it when it opens.
-        if (value.steps.some((step) => 'text' in step)) stepLinks(recipe.id, value).catch(() => {});
+        // What each step uses, read by KochGuru: shown here, and ready when the cooking mode opens.
+        setLinks('loading');
+        if (value.steps.some((step) => 'text' in step)) {
+          stepLinks(recipe.id, value).then((uses) => active && setLinks(uses), () => active && setLinks('words'));
+        }
       },
       (error) => active && setContent({ kind: 'error', message: messageOf(error) }),
     );
@@ -96,6 +100,8 @@ function RecipePage({ recipe }: { recipe: Recipe }) {
       </div>
 
       <div class="rezept-inhalt">
+        {/* Two columns on a wide screen (title and ingredients | method); one on a phone. */}
+        <div class="rezept-spalte rezept-spalte-a">
         <header class="rezept-kopf">
           <h1 class="titel-rezept">{recipe.name}</h1>
           <p class="quelle rezept-quelle">{sourceOf(recipe)}</p>
@@ -155,6 +161,8 @@ function RecipePage({ recipe }: { recipe: Recipe }) {
           </div>
         )}
         {ready && <Ingredients recipe={recipe} content={ready} chosen={chosen} onChoose={choose} />}
+        </div>
+        <div class="rezept-spalte rezept-spalte-b">
         {notCreated.length > 0 && (
           <p class="text-klein hinweis" role="status">
             Rezept gespeichert, aber nicht verknüpft: {notCreated.join(', ')}. Dafür braucht KochGuru in Notion
@@ -162,7 +170,7 @@ function RecipePage({ recipe }: { recipe: Recipe }) {
           </p>
         )}
         {ready && (
-          <Steps recipe={recipe} content={ready} link={link} factor={factor} onGenerated={(missing) => {
+          <Steps recipe={recipe} content={ready} links={links} link={link} factor={factor} onGenerated={(missing) => {
             setNotCreated(missing);
             setAttempt((n) => n + 1);
           }} />
@@ -173,6 +181,7 @@ function RecipePage({ recipe }: { recipe: Recipe }) {
             <Blocks blocks={ready.blocks} />
           </section>
         )}
+        </div>
       </div>
 
       {askingCooked && (
@@ -247,15 +256,19 @@ function Ingredients({ content, chosen, onChoose }: IngredientsProps) {
 }
 
 /** Without an emoji or icon in Notion, the ingredient's first letter fills the tile. */
+/** What the steps use: KochGuru's answer, still being read, or (without one) the words of each step. */
+type StepLinks = number[][] | 'loading' | 'words';
+
 type StepsProps = {
   recipe: Recipe;
   content: RecipeContent;
+  links: StepLinks;
   link: string | null;
   factor: number;
   onGenerated: (notCreated: string[]) => void;
 };
 
-function Steps({ recipe, content, link, factor, onGenerated }: StepsProps) {
+function Steps({ recipe, content, links, link, factor, onGenerated }: StepsProps) {
   let number = 0;
   // Notes or photos on the Notion page are a source too, e.g. when the link is Instagram.
   const hasNotes = content.blocks.length > 0;
@@ -282,7 +295,11 @@ function Steps({ recipe, content, link, factor, onGenerated }: StepsProps) {
                 <span class="schritt-nummer" aria-hidden="true">{number}</span>
                 <div class="schritt-inhalt">
                   <p class="fliesstext">{step.text}</p>
-                  {step.uses && step.uses.length > 0 && <StepAmounts content={content} uses={step.uses} factor={factor} />}
+                  {(() => {
+                    // KochGuru's answer; while it is read nothing, without one the words of the step.
+                    const uses = Array.isArray(links) ? links[number - 1] : links === 'loading' ? [] : step.uses;
+                    return uses && uses.length > 0 ? <StepAmounts content={content} uses={uses} factor={factor} /> : null;
+                  })()}
                 </div>
               </li>
             );
