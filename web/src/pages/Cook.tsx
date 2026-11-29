@@ -258,7 +258,7 @@ function CookMode({ recipe, content, links }: { recipe: Recipe; content: RecipeC
             <KreuzIcon size={22} />
           </button>
           <p class="kochmodus-zaehler" aria-live="polite">Schritt {index + 1} von {steps.length}</p>
-          <button type="button" class="kg-iconbtn kochmodus-rund" aria-label="Alle Zutaten anzeigen"
+          <button type="button" class="kg-iconbtn kochmodus-rund kochmodus-alle-knopf" aria-label="Alle Zutaten anzeigen"
             aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
             <ListeIcon size={22} />
           </button>
@@ -340,6 +340,7 @@ function CookMode({ recipe, content, links }: { recipe: Recipe; content: RecipeC
 
       {rating && <CookedSheet recipe={recipe} onCancel={() => setRating(false)} onSaved={finish} />}
 
+      {showAll && <div class="blatt-hintergrund kochmodus-alle-hintergrund" aria-hidden="true" onClick={() => setShowAll(false)} />}
       {showAll && (
         <section class="kochmodus-alle" aria-label="Alle Zutaten">
           <div class="kochmodus-alle-kopf">
@@ -350,24 +351,38 @@ function CookMode({ recipe, content, links }: { recipe: Recipe; content: RecipeC
               <KreuzIcon size={20} />
             </button>
           </div>
-          <ul class="kochmodus-alle-liste">
-            {ingredients.map((item, i) =>
-              'group' in item ? (
-                <li key={i} class="zutaten-gruppe overline">{item.group}</li>
-              ) : (
-                <li key={i} class={step.uses.includes(i) ? 'jetzt' : ''}>
-                  <span class="kochmodus-alle-icon" aria-hidden="true">
-                    {item.emoji ?? (item.icon ? <img src={item.icon} alt="" width={20} height={20} /> : '·')}
-                  </span>
-                  <span class="kochmodus-alle-name">{item.name}</span>
-                  {item.amount && <span class="kochmodus-alle-menge">{scaleAmount(item.amount, factor)}</span>}
-                </li>
-              ),
-            )}
-          </ul>
+          <AllIngredients ingredients={ingredients} now={step.uses} factor={factor} />
         </section>
       )}
+
+      {/* On a wide screen all ingredients stay beside the step, those of the step marked. */}
+      <aside class="kochmodus-seite" aria-label="Alle Zutaten">
+        <h2 class="titel-block">
+          Zutaten{servings ? <span class="meta muted"> · {servings === 1 ? '1 Portion' : `${servings} Portionen`}</span> : null}
+        </h2>
+        <AllIngredients ingredients={ingredients} now={step.uses} factor={factor} />
+      </aside>
     </div>
+  );
+}
+
+function AllIngredients({ ingredients, now, factor }: { ingredients: Ingredient[]; now: number[]; factor: number }) {
+  return (
+    <ul class="kochmodus-alle-liste">
+      {ingredients.map((item, i) =>
+        'group' in item ? (
+          <li key={i} class="zutaten-gruppe overline">{item.group}</li>
+        ) : (
+          <li key={i} class={now.includes(i) ? 'jetzt' : ''}>
+            <span class="kochmodus-alle-icon" aria-hidden="true">
+              {item.emoji ?? (item.icon ? <img src={item.icon} alt="" width={20} height={20} /> : '·')}
+            </span>
+            <span class="kochmodus-alle-name">{item.name}</span>
+            {item.amount && <span class="kochmodus-alle-menge">{scaleAmount(item.amount, factor)}</span>}
+          </li>
+        ),
+      )}
+    </ul>
   );
 }
 

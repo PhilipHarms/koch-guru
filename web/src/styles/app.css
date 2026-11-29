@@ -30,9 +30,11 @@ body { background: var(--surface-backdrop); min-height: 100vh; }
   z-index: 10;
 }
 /* While the keyboard is open (lib/keyboard.ts) the bars fixed to the bottom would float mid-screen. */
-html[data-tastatur] .app-nav,
-html[data-tastatur] .kg-fab,
-html[data-tastatur] .fotos-leiste { display: none; }
+@media (max-width: 899px), (max-height: 599px) {
+  html[data-tastatur] .app-nav,
+  html[data-tastatur] .kg-fab,
+  html[data-tastatur] .fotos-leiste { display: none; }
+}
 
 .page { display: flex; flex-direction: column; gap: var(--space-20); padding: calc(var(--space-28) + env(safe-area-inset-top)) 0 var(--space-28); }
 .page-pad { padding-left: var(--space-20); padding-right: var(--space-20); }
@@ -549,3 +551,128 @@ button.rezept-link { padding: 0; border: 0; background: transparent; font-family
 /* Favoriten: wessen Liste */
 .favoriten-wer { display: flex; width: 100%; }
 .favoriten-wer button { flex: 1; padding: 0 var(--space-8); }
+
+/* ===================================================================================
+   Tablet and desktop. The phone layout above stays as it is; these only widen it.
+   - from 700 px (tablet upright): wider content, more columns, sheets as dialogs
+   - from 900 px (tablet across, desktop): navigation as a rail on the left, two columns
+     on the recipe page and in the cooking mode
+   =================================================================================== */
+
+/* On a phone the two recipe columns are just one. */
+.rezept-spalte { display: contents; }
+/* The cooking mode's ingredient panel exists only beside a wide step. */
+.kochmodus-seite { display: none; }
+/* On a phone all ingredients slide up without dimming the step; elsewhere they are a dialog. */
+.kochmodus-alle-hintergrund { display: none; }
+
+@media (min-width: 700px) {
+  .app { max-width: none; }
+  .app-nav { max-width: none; }
+  .page { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+  .page-pad { padding-left: var(--space-28); padding-right: var(--space-28); }
+  .page-header, .chips-row { padding-left: var(--space-28); padding-right: var(--space-28); }
+  .heute-woche-reihe, .heute-kategorien-reihe { padding-left: var(--space-28); padding-right: var(--space-28); }
+
+  /* Forms and reviews read better in a narrower column. */
+  .page.bearbeiten, .page.import, .page.fotos, .page.planen { max-width: 720px; }
+
+  .kg-raster { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); column-gap: var(--space-20); }
+
+  /* The ten categories as two rows of five instead of a row to swipe. */
+  .heute-kategorien-reihe { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: var(--space-20); overflow: visible; justify-items: center; }
+
+  .rezept { max-width: 860px; margin: 0 auto; }
+  .kg-bild-hero { height: 400px; }
+  .rezept-inhalt { padding-left: var(--space-28); padding-right: var(--space-28); }
+
+  .rezepte-neu { right: var(--space-28); }
+  .kochmodus-alle-hintergrund { display: block; }
+
+  /* Sheets ("Wie war's?", all ingredients) as dialogs in the middle. */
+  .kochmodus-alle {
+    inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+    width: min(560px, calc(100vw - 48px)); max-height: min(85vh, 760px); box-sizing: border-box;
+    border-radius: 24px; padding-bottom: var(--space-28); box-shadow: 0 12px 48px rgba(34, 27, 22, 0.25);
+  }
+
+  /* Cooking mode: larger text, in a readable measure. */
+  .kochmodus-kopf, .kochmodus-schritt, .kochmodus-fuss { width: 100%; max-width: 820px; margin: 0 auto; box-sizing: border-box; }
+  .kochmodus-text { font-size: 34px; }
+  .kochmodus-zutaten li { font-size: 16px; padding: var(--space-10) var(--space-14); }
+}
+
+/* Not for phones turned sideways: too low for a rail and two columns. */
+@media (min-width: 900px) and (min-height: 600px) {
+  :root { --size-rail: 96px; }
+
+  /* Navigation as a rail on the left. */
+  .app { padding-bottom: 0; padding-left: calc(var(--size-rail) + env(safe-area-inset-left)); }
+  .app-nav {
+    top: 0; bottom: 0; left: 0; transform: none; width: calc(var(--size-rail) + env(safe-area-inset-left)); height: auto;
+    display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-8);
+    padding: calc(var(--space-28) + env(safe-area-inset-top)) var(--space-8) var(--space-20) calc(var(--space-8) + env(safe-area-inset-left));
+    border-top: 0; border-right: 1px solid var(--line);
+  }
+  .app-nav a { padding: var(--space-12) 0; border-radius: var(--radius-tile); font-size: 13px; }
+  .app-nav a[aria-current="page"] { background: var(--brand-soft); }
+  .rezepte-neu { right: var(--space-28); bottom: calc(var(--space-28) + env(safe-area-inset-bottom)); }
+  .fotos-leiste { left: calc(var(--size-rail) + env(safe-area-inset-left)); bottom: 0; padding-bottom: calc(var(--space-20) + env(safe-area-inset-bottom)); }
+
+  .page { max-width: 1160px; padding-left: var(--space-16); padding-right: var(--space-16); }
+  .page.bearbeiten, .page.import, .page.fotos, .page.planen { max-width: 760px; }
+
+  /* Heute: the suggestion as picture and card side by side. */
+  .heute-vorschlag-link { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; padding: 0 var(--space-28); }
+  .kg-bild-vorschlag { height: 340px; border-radius: var(--radius-hero); }
+  .heute-vorschlag-karte { margin: 0 0 0 -56px; }
+
+  /* Lists of recipes in two columns. */
+  .rezepte-mit-knopf .kg-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-28); }
+  .woche-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Shopping: the groups side by side, header and own items across. */
+  .einkauf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: var(--space-8); }
+  .einkauf > :not(.einkauf-gruppe), .einkauf > .einkauf-da { grid-column: 1 / -1; }
+
+  /* Recipe: picture, title and ingredients on the left, the method on the right. */
+  .rezept {
+    display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); grid-template-rows: auto 1fr;
+    column-gap: 48px; max-width: 1240px; padding: calc(var(--space-28) + env(safe-area-inset-top)) 40px 48px; box-sizing: border-box;
+    align-items: start;
+  }
+  .rezept-hero { grid-column: 1; grid-row: 1; }
+  .kg-bild-hero { height: 300px; border-radius: var(--radius-hero); }
+  .rezept-zurueck, .rezept-bearbeiten { top: var(--space-16); }
+  .rezept-zurueck { left: var(--space-16); }
+  .rezept-bearbeiten { right: var(--space-16); }
+  .rezept-inhalt { display: contents; }
+  .rezept-spalte { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  .rezept-spalte-a { grid-column: 1; grid-row: 2; padding-top: var(--space-24); }
+  .rezept-spalte-b { grid-column: 2; grid-row: 1 / span 2; }
+  .rezept-spalte-b .schritt p { font-size: 17px; line-height: 1.55; }
+  .rezept-spalte-a > .bewertung { order: 1; } /* below the ingredients, which matter more here */
+
+  /* Cooking mode: the step on the left, all ingredients on the right. */
+  .kochmodus {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 32vw, 400px); grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "kopf seite" "schritt seite" "fuss seite"; overflow: hidden;
+  }
+  .kochmodus-leer { grid-column: 1 / -1; grid-row: 1 / -1; }
+  .kochmodus-kopf { grid-area: kopf; max-width: 900px; padding: var(--space-24) var(--space-28) 0; }
+  .kochmodus-schritt { grid-area: schritt; max-width: 900px; overflow-y: auto; padding: var(--space-28) var(--space-28) var(--space-16); }
+  .kochmodus-fuss { grid-area: fuss; max-width: 900px; position: static; padding: var(--space-16) var(--space-28) var(--space-24); }
+  .kochmodus-text { font-size: 38px; }
+  .kochmodus-alle-knopf { visibility: hidden; }
+  .kochmodus-seite {
+    grid-area: seite; display: flex; flex-direction: column; gap: var(--space-8); overflow-y: auto;
+    padding: calc(var(--space-24) + env(safe-area-inset-top)) var(--space-24) var(--space-24);
+    background: var(--surface); border-left: 1px solid var(--line);
+  }
+  .kochmodus-seite h2 { margin: 0 0 var(--space-4); }
+  .kochmodus-seite .kochmodus-alle-liste li { font-size: 16px; }
+  .kochmodus-seite .kochmodus-alle-liste li.jetzt {
+    margin: 0 calc(-1 * var(--space-10)); padding: 0 var(--space-10); border-radius: var(--radius-thumb);
+    background: var(--brand-soft); border-bottom-color: transparent;
+  }
+}
