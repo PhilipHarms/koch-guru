@@ -36,8 +36,8 @@ function StarsBadge({ recipe, starsOf = averageStars }: { recipe: Recipe; starsO
   return stars === null ? null : <span class="kg-sterne-klein">{starsText(stars)}</span>;
 }
 
-/** The "Favoriten" chip: by stars, one person's or everyone's, instead of by tag. */
-const FAVORITES = 'kategorie:Favoriten';
+/** The "Bewertungen" chip, after "Favoriten" (the tag): by stars, one person's or everyone's. */
+const RATINGS = 'bewertungen';
 
 /** Search, filters and scroll position survive a visit to a recipe page and back. */
 const remembered = { query: '', selected: [] as string[], scrollY: 0, whose: '' };
@@ -58,7 +58,7 @@ export function filterRecipesBy(key: string): void {
 
 type Chip = { key: string; label: string; emoji?: string; matches: (r: Recipe) => boolean };
 
-function buildChips(recipes: Recipe[]): Chip[] {
+function buildChips(recipes: Recipe[], withRatings: boolean): Chip[] {
   const count = (values: string[]) => {
     const counts = new Map<string, number>();
     for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
@@ -81,7 +81,13 @@ function buildChips(recipes: Recipe[]): Chip[] {
       label: origin,
       matches: (r: Recipe) => r.origin.includes(origin),
     }));
-  return [...fixed.map(({ key, label, emoji, matches }) => ({ key, label, emoji, matches })), ...tags, ...origins];
+  const own: Chip[] = fixed.map(({ key, label, emoji, matches }) => ({ key, label, emoji, matches }));
+  if (withRatings) {
+    // The list by stars; it has its own order and switch, so it matches everything here.
+    const after = own.findIndex((c) => c.key === 'kategorie:Favoriten');
+    own.splice(after < 0 ? own.length : after + 1, 0, { key: RATINGS, label: 'Bewertungen', emoji: '⭐', matches: () => true });
+  }
+  return [...own, ...tags, ...origins];
 }
 
 function RecipeCard({ recipe, starsOf }: { recipe: Recipe; starsOf?: StarsOf }) {
@@ -139,10 +145,11 @@ export function RecipesPage({ recipes }: { recipes: Recipe[] }) {
   const [view, setView] = useState<View>(() => load('ansicht', ['kacheln', 'liste'] as const, 'kacheln'));
   const [sort, setSort] = useState<Sort>(() => load('sortierung', SORTS, 'neu'));
 
-  const chips = useMemo(() => buildChips(recipes), [recipes]);
+  const rated = people.length > 0 && recipes.some((r) => Object.keys(r.ratings ?? {}).length > 0);
+  const chips = useMemo(() => buildChips(recipes, rated), [recipes, rated]);
 
-  // Favourites by stars: whose list, remembered while the app is open. "Beide" first, unless it is empty.
-  const ratedFavorites = people.length > 0 && selected.includes(FAVORITES);
+  // "Bewertungen": whose list, remembered while the app is open. "Beide" first, unless it is empty.
+  const ratedFavorites = people.length > 0 && selected.includes(RATINGS);
   const lists = people.length > 1 ? [...people, BOTH] : people;
   const [whose, setWhose] = useState(() => {
     if (lists.includes(remembered.whose)) return remembered.whose;
@@ -232,7 +239,7 @@ export function RecipesPage({ recipes }: { recipes: Recipe[] }) {
 
       {ratedFavorites && lists.length > 1 && (
         <div class="page-pad">
-          <div class="kg-seg favoriten-wer" role="group" aria-label="Wessen Favoriten">
+          <div class="kg-seg favoriten-wer" role="group" aria-label="Wessen Bewertungen">
             {lists.map((name) => (
               <button type="button" key={name} aria-pressed={whose === name} onClick={() => chooseWhose(name)}>
                 {name}
@@ -269,7 +276,7 @@ export function RecipesPage({ recipes }: { recipes: Recipe[] }) {
           {ratedFavorites && !searching
             ? whose === BOTH
               ? `Noch nichts, was ihr ${people.length === 2 ? 'beide' : 'alle'} mit mindestens ${FAVORITE_STARS} Sternen bewertet habt.`
-              : `Noch keine Favoriten von ${whose}. Favoriten sind Rezepte ab ${FAVORITE_STARS} Sternen.`
+              : `Noch nichts, was ${whose} mit mindestens ${FAVORITE_STARS} Sternen bewertet hat.`
             : 'Nichts gefunden. Probier einen anderen Begriff oder weniger Filter.'}
         </p>
       ) : view === 'kacheln' ? (
