@@ -1,11 +1,13 @@
 """Rezept generieren: read a recipe from a link or photos, write it in German, match ingredients."""
 
+import io
 import json
 
 import httpx
 import pytest
+from PIL import Image
 
-from koch_guru.services.generate import PreparedIngredient, PreparedRecipe, generate, prepare
+from koch_guru.services.generate import PreparedIngredient, PreparedRecipe, generate, prepare, readable_photo
 from koch_guru.services.importer import ExtractedRecipe, RecipeDraft, RecipeImportError
 
 KNOWN = ["Sojasauce", "Zwiebel", "Eier", "Salz", "Mehl 405"]
@@ -115,8 +117,15 @@ def extracted(name="Fladenbrot", zutaten=("500 g Mehl",)):
                            portionen="", minuten=0, tags=[], emoji="🍞")
 
 
+def picture(size=(40, 30), fmt="JPEG", mode="RGB"):
+    out = io.BytesIO()
+    Image.new(mode, size, "tomato").save(out, fmt)
+    return out.getvalue()
+
+
 async def test_generate_from_photos_on_the_page():
-    http = http_with({"https://files.example/a.jpg": (200, b"jpeg", "image/jpeg"),
+    # Notion's storage does not always say what a file is; opening it is the test.
+    http = http_with({"https://files.example/a.jpg": (200, picture(), "binary/octet-stream"),
                       "https://files.example/b.txt": (200, b"text", "text/plain")})
     llm = FakeLLM(prepared(("200 g Mehl", "Mehl", "🌾", False)), extracted=extracted())
     result = await generate(link=None, notes="", photo_urls=["https://files.example/a.jpg", "https://files.example/b.txt"],
@@ -219,3 +228,27 @@ async def test_naming_without_model_matches_by_words():
         assert (parsley.zutat, parsley.include, parsley.as_json()["status"]) == ("Petersilie", False, "new")
         assert (salt.existing, salt.include) == ("Salz", False)  # always at home
         assert (lentils.existing, lentils.include) == ("Rote Linsen", True)
+
+
+def test_photos_are_made_readable_for_the_model():
+    big, mime = readable_photo(picture((5000, 3000)))
+    with Image.open(io.BytesIO(big)) as image:
+        assert mime == "image/jpeg" and image.format == "JPEG" and image.size == (2000, 1200)
+    with Image.open(io.BytesIO(readable_photo(picture((50, 50), "PNG", "RGBA"))[0])) as image:
+        assert image.mode == "RGB"
+    assert readable_photo(b"no picture") is None
+
+
+def test_heic_from_an_iphone():
+    pillow_heif = pytest.importorskip("pillow_heif")
+    out = io.BytesIO()
+    Image.new("RGB", (64, 48), "olive").save(out, "HEIF")
+    assert pillow_heif and readable_photo(out.getvalue())[1] == "image/jpeg"
+
+
+async def test_photos_that_cannot_be_opened_are_named():
+    http = http_with({"https://files.example/a.heic": (200, b"broken", "image/heic"),
+                      "https://files.example/b.jpg": (403, b"", "text/plain")})
+    with pytest.raises(RecipeImportError, match="Fotos auf der Notion-Seite konnte ich nicht öffnen"):
+        await generate(link=None, notes="", photo_urls=["https://files.example/a.heic", "https://files.example/b.jpg"],
+                       http=http, llm=FakeLLM(prepared()), known=[], linked=[])

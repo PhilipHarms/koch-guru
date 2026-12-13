@@ -11,6 +11,7 @@ preview first, and saving is a separate step.
 from __future__ import annotations
 
 import dataclasses
+import io
 from collections.abc import Sequence
 
 import logging
@@ -18,12 +19,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from koch_guru.page_content import AMOUNT, best_match, fold, german_amount
 from koch_guru.services.importer import (
     MAX_PHOTOS,
-    PHOTO_TYPES,
     TAG_RULES,
     ExtractedRecipe,
     IngredientLink,
@@ -42,7 +43,16 @@ from koch_guru.services.importer import (
 
 log = logging.getLogger(__name__)
 
-MAX_PHOTO_BYTES = 8_000_000
+MAX_DOWNLOAD_BYTES = 40_000_000  # a photo straight from a phone; it is made smaller before the model sees it
+PHOTO_EDGE = 2000  # longest side in pixels sent to the model: enough to read a cookbook page
+PHOTO_QUALITY = 85
+
+try:  # photos from an iPhone can be HEIC
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+except ImportError:  # pragma: no cover
+    pass
 MIN_NOTES = 80  # characters of notes worth reading at all
 
 NOTES_PROMPT = (
@@ -179,6 +189,32 @@ async def read_from_notes(notes: str, photos: list[Photo], llm: StructuredLLM) -
     )
 
 
+def readable_photo(data: bytes) -> Photo | None:
+    """Any picture (JPEG, PNG, HEIC, ...) as a JPEG of at most PHOTO_EDGE pixels, upright.
+
+    Photos on a Notion page come straight from the phone: often larger than the model takes,
+    sometimes HEIC, and Notion's storage may not say what they are. Opening them is the test.
+    """
+    try:
+        with Image.open(io.BytesIO(data)) as original:
+            original.draft("RGB", (PHOTO_EDGE, PHOTO_EDGE))  # JPEGs decode smaller, faster
+            image = ImageOps.exif_transpose(original)
+            if image.mode in ("RGBA", "LA", "P"):
+                image = image.convert("RGBA")
+                flat = Image.new("RGB", image.size, "white")
+                flat.paste(image, mask=image.getchannel("A"))
+                image = flat
+            elif image.mode != "RGB":
+                image = image.convert("RGB")
+            image.thumbnail((PHOTO_EDGE, PHOTO_EDGE))
+            out = io.BytesIO()
+            image.save(out, "JPEG", quality=PHOTO_QUALITY)
+    except Exception as exc:  # not a picture Pillow can open
+        log.warning("Foto nicht lesbar: %s", exc)
+        return None
+    return out.getvalue(), "image/jpeg"
+
+
 async def download_photos(urls: list[str], http: httpx.AsyncClient) -> list[Photo]:
     photos: list[Photo] = []
     for url in urls[:MAX_PHOTOS]:
@@ -187,9 +223,14 @@ async def download_photos(urls: list[str], http: httpx.AsyncClient) -> list[Phot
         except httpx.HTTPError as exc:
             log.warning("Foto aus Notion nicht geladen: %s", exc)
             continue
-        mime = response.headers.get("content-type", "").split(";")[0].strip()
-        if response.status_code == 200 and mime in PHOTO_TYPES and len(response.content) <= MAX_PHOTO_BYTES:
-            photos.append((response.content, mime))
+        if response.status_code != 200:
+            log.warning("Foto aus Notion nicht geladen: HTTP %s", response.status_code)
+            continue
+        if len(response.content) > MAX_DOWNLOAD_BYTES:
+            log.warning("Foto aus Notion zu groß: %d Bytes", len(response.content))
+            continue
+        if photo := readable_photo(response.content):
+            photos.append(photo)
     return photos
 
 
@@ -297,11 +338,17 @@ async def generate(
         except RecipeImportError as exc:
             problem = exc
             log.info("Link ohne Rezept (%s), versuche Notizen und Fotos.", exc)
+    photos: list[Photo] = []
     if draft is None:
         photos = await download_photos(photo_urls, http) if photo_urls else []
         if len(notes.strip()) >= MIN_NOTES or photos:
             draft = await read_from_notes(notes, photos, llm)
     if draft is None:
+        if photo_urls and not photos:  # there are photos, they just could not be opened
+            raise RecipeImportError(
+                "Die Fotos auf der Notion-Seite konnte ich nicht öffnen. Versuch es gleich noch einmal; "
+                "klappt es dann nicht, lade das Foto als JPEG oder PNG neu hoch."
+            )
         raise problem or RecipeImportError(
             "Das Rezept hat weder einen Link noch Notizen oder Fotos, aus denen ich lesen könnte."
         )
